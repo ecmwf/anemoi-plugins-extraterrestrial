@@ -25,8 +25,9 @@ optional-dependencies.distances = [
   "astropy>=8",
 ]
 optional-dependencies.mars = [
-  "anemoi-datasets>=0.5.40",
-  "earthkit-data<2",
+  "anemoi-datasets>0.5.52",
+  "anemoi-transform>0.5.2",
+  "earthkit-data>=1",
   "fsspec>=2026.6",
   "huggingface-hub>=1.21",
   "xarray>=2026.4",

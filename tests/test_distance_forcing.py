@@ -529,3 +529,99 @@ class TestDistanceForcingsSourceInit:
                 template=template,
                 param=["distance_from_earth_to_tatooine"],
             )
+
+
+class TestDistanceForcingsSourceExecute:
+    """Offline test of ``DistanceForcingsSource.execute_valid_dates`` (earthkit-data 1.x).
+
+    The template is a synthetic earthkit fieldlist and the astropy-backed
+    compute functions are replaced by deterministic fakes.
+    """
+
+    DATES = [dt.datetime(2026, 1, 1, 0), dt.datetime(2026, 1, 1, 6)]
+    PARAMS = [
+        "distance_from_earth_to_moon",
+        "delta_distance_from_earth_to_moon",
+        "singular_distance_from_earth_to_moon",
+    ]
+    LATS = np.array([60.0, 0.0, -30.0])
+    LONS = np.array([0.0, 90.0, 180.0, 270.0])
+
+    @staticmethod
+    def _flat_template(lats, lons):
+        from earthkit.data import from_source
+
+        lon_grid, lat_grid = np.meshgrid(lons, lats)
+        return from_source(
+            "forcings",
+            latitudes=lat_grid.ravel(),
+            longitudes=lon_grid.ravel(),
+            date=[dt.datetime(2026, 1, 1)],
+            param=["cos_latitude"],
+        ).to_fieldlist()
+
+    @staticmethod
+    def _grid_template(lats, lons):
+        from earthkit.data import from_source
+
+        return from_source(
+            "list-of-dicts",
+            [
+                {
+                    "geography": {"latitudes": lats, "longitudes": lons},
+                    "data": {"values": np.zeros((lats.size, lons.size))},
+                    "parameter": {"variable": "t"},
+                    "time": {"valid_datetime": dt.datetime(2026, 1, 1)},
+                }
+            ],
+        ).to_fieldlist()
+
+    @pytest.mark.parametrize("make_template", ["_flat_template", "_grid_template"])
+    def test_execute_valid_dates(self, make_template):
+        template = getattr(self, make_template)(self.LATS, self.LONS)
+        n_points = self.LATS.size * self.LONS.size
+        ctx = MagicMock()
+        module = "anemoi.plugins.extraterrestrial.distance_forcing"
+
+        def fake_distance(origin, target, date, lats, lons):
+            return 1000.0 * np.asarray(lats) + np.asarray(lons) + date.hour
+
+        def fake_delta(origin, target, date, lats, lons):
+            return -np.asarray(lats) - date.hour
+
+        with (
+            patch(f"{module}.compute_distance", side_effect=fake_distance),
+            patch(f"{module}.compute_delta_distance", side_effect=fake_delta),
+            patch(f"{module}.compute_singular_distance", return_value=384400.0),
+        ):
+            src = DistanceForcingsSource(ctx, template=template, param=self.PARAMS)
+            result = src.execute_valid_dates(self.DATES)
+
+        assert len(result) == len(self.DATES) * len(self.PARAMS)
+        ctx.trace.assert_called_once()
+
+        lat_grid, lon_grid = np.meshgrid(self.LATS, self.LONS, indexing="ij")
+        flat_lats, flat_lons = lat_grid.ravel(), lon_grid.ravel()
+
+        expected = [(d, p) for d in self.DATES for p in self.PARAMS]
+        got = [(f.get("time.valid_datetime"), f.get("parameter.variable")) for f in result]
+        assert got == expected
+
+        for field in result:
+            date = field.get("time.valid_datetime")
+            variable = field.get("parameter.variable")
+            assert field.values.size == n_points
+            # earthkit-data parses units with pint, so "km" reads back as "kilometer".
+            assert str(field.get("parameter.units")) == "kilometer"
+            assert field.get("labels.units") == "km"
+
+            if variable.startswith("singular_"):
+                np.testing.assert_allclose(field.values, 384400.0)
+            elif variable.startswith("delta_"):
+                np.testing.assert_allclose(field.values, fake_delta("earth", "moon", date, flat_lats, flat_lons))
+            else:
+                np.testing.assert_allclose(field.values, fake_distance("earth", "moon", date, flat_lats, flat_lons))
+
+            lat, lon = field.geography.latlons(flatten=True)
+            np.testing.assert_allclose(lat, flat_lats)
+            np.testing.assert_allclose(lon, flat_lons)
