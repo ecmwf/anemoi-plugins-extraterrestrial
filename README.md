@@ -28,6 +28,11 @@ pip install "anemoi-plugins-extraterrestrial[mars]"
 # Additionally with the Earthmover / Arraylake backend
 pip install "anemoi-plugins-extraterrestrial[mars,mars-earthmover]"
 
+# With the ALERA-V Venus reanalysis (remote or local NetCDF files)
+pip install "anemoi-plugins-extraterrestrial[venus]"
+# Building Venus datasets also needs the create dependencies of anemoi-datasets
+pip install "anemoi-datasets[create]"
+
 # With astronomical-distance forcings
 pip install "anemoi-plugins-extraterrestrial[distances]"
 
@@ -45,6 +50,8 @@ Installing the package registers the following [anemoi-datasets](https://anemoi.
 |---|---|
 | `arcomars` | Load ARCO-Mars reanalysis (MACDA / OpenMARS / EMARS) from HuggingFace or Earthmover |
 | `mars_forcings` | Mars-specific dynamic forcings (sol-of-year, local time, solar longitude, insolation) |
+| `alerav` | Load the ALERA-V v1.0.1 Venus reanalysis (analysis, background or free run; mean, spread or members) over HTTP or from local files |
+| `venus_forcings` | Venus forcings on the ALERA-V grid: model-geometry local time and insolation, real-orbit solar longitude and insolation |
 | `distance_forcings` | Astronomical-distance based forcings |
 
 A minimal recipe using the ARCO-Mars source and Mars forcings:
@@ -66,6 +73,26 @@ input:
           - sin_solar_longitude
           - insolation
 ```
+
+A minimal recipe using the ALERA-V Venus source and Venus forcings:
+
+```yaml
+input:
+  join:
+    - alerav:
+        kind: anal                   # anal | back | free
+        member: mean                 # mean | sprd | 1-31 | list of members
+        param: [t, u, v, sp]
+    - venus_forcings:
+        param:                       # model geometry (matches ALERA-V)
+          - cos_local_time
+          - sin_local_time
+          - insolation
+```
+
+With an `alerav` member list (an ensemble), give `venus_forcings` the source as
+a template, `template: ${input.join.0.alerav}`, so that the forcings are
+repeated for every member.
 
 Build a dataset with the standard anemoi-datasets CLI:
 
@@ -89,6 +116,13 @@ Detailed documentation lives close to the code:
   [`src/anemoi/plugins/extraterrestrial/`](src/anemoi/plugins/extraterrestrial/)
   document each source and forcing (`mars/source.py`, `mars/forcings.py`,
   `mars/revert_time.py`, `distance_forcing.py`).
+
+- [`configs/venus/README.md`](configs/venus/README.md) — ALERA-V Venus usage
+  guide: dataset table, backends, variables, levels (index to pressure),
+  the two forcing geometries (which one matches the model), licence and
+  citation. Recipes: [`alerav.yaml`](configs/venus/alerav.yaml),
+  [`alerav_ensemble.yaml`](configs/venus/alerav_ensemble.yaml),
+  [`alerav_smoke.yaml`](configs/venus/alerav_smoke.yaml).
 
 The `mars-revert-time` CLI (installed with the package) converts a synthetic
 Earth-datetime axis back to Mars sols / Ls for downstream analysis.

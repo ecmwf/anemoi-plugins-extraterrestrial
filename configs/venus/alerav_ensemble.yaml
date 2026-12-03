@@ -1,0 +1,53 @@
+# venus-alerav-anal-ens31-cps-2p8-2018-2018-6h-v1
+# ALERA-V v1.0.1: Venus atmosphere reanalysis, analysis ensemble (31 members)
+# Source: Fujisawa et al. (2026), doi:10.1002/gdj3.70080
+# DOI: 10.5281/zenodo.23383461 (data), Zenodo record 23386505 (code)
+# Grid: 64 lat x 128 lon (T42 Gaussian), 60 levels (1 = bottom, 8.64e6 Pa)
+# Sampling: every 6 h (Earth time, real calendar)
+# Coverage: 2018-09-01T06:00 to 2018-12-31T18:00 (487 steps)
+# Forcings: model geometry (matches AFES-Venus: no seasons, sun on the equator)
+#
+# Each member is a separate ~9.6 GB file, and every member is opened for every
+# date.  One date of all variables and members is about 0.6 GB in memory.  For
+# a lighter build, shorten the `member` list, for example `member: [1, 2, 3, 4]`,
+# or restrict `param` and `level` on the alerav source.
+
+name: venus-alerav-anal-ens31-cps-2p8-2018-2018-6h-v1
+
+description: >-
+  ALERA-V v1.0.1 analysis, 31 ensemble members (Sep-Dec 2018).
+  AFES-Venus with a LETKF assimilating Akatsuki UVI cloud-tracked winds.
+  All variables (u, v, t, w, gh on 60 levels, sp) plus local-time and
+  insolation forcings of the model geometry.
+
+attribution: >-
+  Fujisawa et al. (2026), Geoscience Data Journal 13(3), doi:10.1002/gdj3.70080.
+  Data: doi:10.5281/zenodo.23383461. Code: Zenodo record 23386505.
+
+licence: CC-BY-4.0
+
+dates:
+  start: '2018-09-01T06:00:00'
+  end:   '2018-12-31T18:00:00'
+  frequency: 6h
+
+input:
+  join:
+    - alerav:
+        kind: anal          # anal | back | free
+        member: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+                 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
+        # backend: remote   # default: HTTP range reads from the CPS server
+        # backend: local    # downloaded files in `local_path` / $ALERAV_LOCAL_ROOT
+
+    - venus_forcings:
+        # Required with a member list: repeats the forcings for every member
+        # and takes the grid from the alerav source.
+        template: ${input.join.0.alerav}
+        param:
+          - cos_local_time
+          - sin_local_time
+          - insolation
+        # Real-orbit alternative (obliquity, eccentricity, distance), see
+        # configs/venus/README.md:
+        #   cos_solar_longitude, sin_solar_longitude, insolation_orbital
