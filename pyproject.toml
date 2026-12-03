@@ -39,15 +39,30 @@ optional-dependencies.mars = [
 optional-dependencies.mars-earthmover = [
   "arraylake",
 ]
-optional-dependencies.tests = [ "anemoi-plugins-extraterrestrial[mars]", "pytest" ]
+optional-dependencies.tests = [ "anemoi-plugins-extraterrestrial[mars,venus]", "pytest" ]
+# ALERA-V Venus reanalysis (alerav, venus_forcings sources).
+optional-dependencies.venus = [
+  "aiohttp",
+  "anemoi-datasets[create]>0.5.52",
+  "anemoi-transform>0.5.2",
+  "earthkit-data>=1",
+  "fsspec>=2026.6",
+  "h5netcdf",
+  "h5py",
+  "numpy",
+  "requests",
+  "xarray>=2026.4",
+]
 urls.Changelog = "https://github.com/ecmwf/anemoi-plugins-extraterrestrial/blob/main/CHANGELOG.md"
 urls.Homepage = "https://github.com/ecmwf/anemoi-plugins-extraterrestrial"
 urls.Issues = "https://github.com/ecmwf/anemoi-plugins-extraterrestrial/issues"
 urls.Repository = "https://github.com/ecmwf/anemoi-plugins-extraterrestrial"
 scripts.mars-revert-time = "anemoi.plugins.extraterrestrial.mars.revert_time:main"
+entry-points."anemoi.datasets.create.sources".alerav = "anemoi.plugins.extraterrestrial.venus.source:AleraVSource"
 entry-points."anemoi.datasets.create.sources".arcomars = "anemoi.plugins.extraterrestrial.mars.source:ArcoMarsSource"
 entry-points."anemoi.datasets.create.sources".distance_forcings = "anemoi.plugins.extraterrestrial.distance_forcing:DistanceForcingsSource"
 entry-points."anemoi.datasets.create.sources".mars_forcings = "anemoi.plugins.extraterrestrial.mars.forcings:MarsForcingsSource"
+entry-points."anemoi.datasets.create.sources".venus_forcings = "anemoi.plugins.extraterrestrial.venus.forcings:VenusForcingsSource"
 
 [dependency-groups]
 dev = [
@@ -59,3 +74,9 @@ packages.find.where = [ "src" ]
 
 [tool.setuptools_scm]
 version_file = "src/anemoi/plugins/extraterrestrial/_version.py"
+
+[tool.pytest]
+ini_options.addopts = "-m 'not network'"
+ini_options.markers = [
+  "network: tests that need network access (run with `pytest -m network`)",
+]

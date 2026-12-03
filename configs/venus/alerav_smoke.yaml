@@ -1,0 +1,48 @@
+# venus-alerav-smoke-cps-2p8-2018-2018-6h-v1
+# ALERA-V v1.0.1 smoke test: 2 dates, analysis ensemble mean, 2 variables
+# Source: Fujisawa et al. (2026), doi:10.1002/gdj3.70080
+# DOI: 10.5281/zenodo.23383461 (data), Zenodo record 23386505 (code)
+# Grid: 64 lat x 128 lon (T42 Gaussian), 60 levels (1 = bottom, 8.64e6 Pa)
+# Sampling: every 6 h (Earth time, real calendar)
+# Coverage: 2018-09-01T06:00 and 2018-09-01T12:00 only
+#
+# Reads two time steps over HTTP (a few tens of MB), then builds 61 + 6 variables:
+# t_1..t_60, sp and both forcing families.
+#
+#   anemoi-datasets create configs/venus/alerav_smoke.yaml smoke.zarr --overwrite
+
+name: venus-alerav-smoke-cps-2p8-2018-2018-6h-v1
+
+description: >-
+  ALERA-V v1.0.1 smoke test (2018-09-01T06:00 and T12:00): analysis ensemble
+  mean of temperature and surface pressure, with the local-time, solar-longitude
+  and insolation forcings of both geometries.
+
+attribution: >-
+  Fujisawa et al. (2026), Geoscience Data Journal 13(3), doi:10.1002/gdj3.70080.
+  Data: doi:10.5281/zenodo.23383461. Code: Zenodo record 23386505.
+
+licence: CC-BY-4.0
+
+dates:
+  start: '2018-09-01T06:00:00'
+  end:   '2018-09-01T12:00:00'
+  frequency: 6h
+
+input:
+  join:
+    - alerav:
+        kind: anal
+        member: mean
+        param: [t, sp]
+
+    - venus_forcings:
+        param:
+          # model geometry (matches AFES-Venus)
+          - cos_local_time
+          - sin_local_time
+          - insolation
+          # real orbit
+          - cos_solar_longitude
+          - sin_solar_longitude
+          - insolation_orbital
