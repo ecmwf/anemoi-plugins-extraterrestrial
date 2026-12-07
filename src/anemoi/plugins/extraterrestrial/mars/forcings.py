@@ -304,7 +304,7 @@ class MarsForcingsSource(Source):
         unknown = set(self.param) - MarsForcingMaker.SUPPORTED
         if unknown:
             raise ValueError(
-                f"Unknown mars_forcings param(s): {unknown}.  " f"Supported: {sorted(MarsForcingMaker.SUPPORTED)}"
+                f"Unknown mars_forcings param(s): {unknown}.  Supported: {sorted(MarsForcingMaker.SUPPORTED)}"
             )
 
     def execute_valid_dates(self, dates: DateList) -> Any:
@@ -321,18 +321,20 @@ class MarsForcingsSource(Source):
         flat_lats = lat_grid.ravel()
         flat_lons = lon_grid.ravel()
 
-        # Two template fields are needed: one time-*invariant* (for spatial-
-        # only forcings like cos_latitude) and one time-*varying* (for forcings
-        # like cos_sol_of_year).  Fields cloned from a template inherit its
-        # metadata markers, so using the wrong kind would cause the dataset to
-        # mis-classify a forcing as constant (or non-constant) in time.
+        # Two template fields are kept, one for time-invariant forcings (e.g.
+        # cos_latitude) and one for time-varying forcings (e.g. cos_sol_of_year).
+        # Under earthkit-data 1.x the two templates carry identical metadata
+        # apart from the variable name (and ``new_field_from_numpy`` replaces
+        # that), so the choice has no observable effect today.  The split is
+        # retained so that each kind of forcing is derived from a template of
+        # the matching kind.
         template_fields = from_source(
             "forcings",
             latitudes=flat_lats,
             longitudes=flat_lons,
             date=[dates[0]],
             param=["cos_latitude", "cos_local_time"],
-        )
+        ).to_fieldlist()
         template_constant = template_fields[0]  # time-invariant template
         template_varying = template_fields[1]  # time-varying template
 
@@ -358,8 +360,7 @@ class MarsForcingsSource(Source):
                         values,
                         template=template,
                         param=param,
-                        variable=param,
-                        valid_datetime=date.isoformat(),
+                        valid_datetime=date,
                         units="dimensionless",
                     )
                 )

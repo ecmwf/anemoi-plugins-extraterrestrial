@@ -90,7 +90,7 @@ from typing import Any
 
 import numpy as np
 from anemoi.datasets.create.sources.xarray import XarraySourceBase
-from anemoi.datasets.create.sources.xarray_support import load_one
+from anemoi.datasets.create.sources.xarray import load_one
 from anemoi.datasets.create.types import DateList
 
 if TYPE_CHECKING:
@@ -1080,7 +1080,7 @@ class ArcoMarsSource(XarraySourceBase):
         return load_one(
             self.emoji,
             self.context,
-            [d.isoformat() for d in dates],
+            list(dates),
             ds_slice,
             flavour=self.flavour,
             patch=self.patch,
