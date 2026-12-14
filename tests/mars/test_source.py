@@ -8,6 +8,10 @@ These tests do NOT require network access or HuggingFace credentials.
 They use synthetic xarray Datasets to test the pure logic functions.
 """
 
+import datetime as dt
+from unittest.mock import MagicMock
+from unittest.mock import patch
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -19,6 +23,7 @@ from anemoi.plugins.extraterrestrial.mars.source import _RENAME_MACDA
 from anemoi.plugins.extraterrestrial.mars.source import CANONICAL_EMARS
 from anemoi.plugins.extraterrestrial.mars.source import CANONICAL_MACDA
 from anemoi.plugins.extraterrestrial.mars.source import CANONICAL_OPENMARS
+from anemoi.plugins.extraterrestrial.mars.source import ArcoMarsSource
 from anemoi.plugins.extraterrestrial.mars.source import _emars_continuous_sols
 from anemoi.plugins.extraterrestrial.mars.source import _merge_openmars_eras
 from anemoi.plugins.extraterrestrial.mars.source import _normalise_dataset
@@ -1196,3 +1201,95 @@ class TestDropVarsCompleteness:
         """Mars year variables should be in drop set."""
         assert "MY24-27_MY" in _DROP_VARS
         assert "MY28-35_MY" in _DROP_VARS
+
+
+class TestArcoMarsSourceExecuteValidDates:
+    """Run ``ArcoMarsSource.execute_valid_dates`` through the real ``load_one``.
+
+    Only the dataset opener is mocked, so the anemoi-datasets xarray loader
+    and earthkit-data 1.x xarray reader are exercised for real.
+    """
+
+    LATS = np.array([45.0, 0.0, -45.0])
+    LONS = np.array([0.0, 90.0, 180.0, 270.0])
+    LEVELS = [100, 200]
+    DATES = [dt.datetime(2000, 1, 1, 2), dt.datetime(2000, 1, 1, 6)]
+
+    @pytest.fixture
+    def dataset(self):
+        rng = np.random.default_rng(42)
+        shape = (6, self.LATS.size, self.LONS.size)
+        return xr.Dataset(
+            {
+                "sp": (("time", "lat", "lon"), rng.random(shape), {"units": "Pa"}),
+                "skt": (("time", "lat", "lon"), rng.random(shape), {"units": "K"}),
+                "t": (
+                    ("time", "level", "lat", "lon"),
+                    rng.random((6, len(self.LEVELS), self.LATS.size, self.LONS.size)),
+                    {"units": "K"},
+                ),
+            },
+            coords={
+                "time": sols_to_regular_grid(6),
+                "level": self.LEVELS,
+                "lat": self.LATS,
+                "lon": self.LONS,
+            },
+        )
+
+    def _run(self, dataset, **kwargs):
+        ctx = MagicMock()
+        src = ArcoMarsSource(ctx, "ARCO-MACDA", **kwargs)
+        with patch.object(ArcoMarsSource, "_get_dataset", return_value=dataset):
+            return ctx, src.execute_valid_dates(self.DATES)
+
+    def test_all_variables_and_dates(self, dataset):
+        ctx, result = self._run(dataset)
+
+        assert len(result) > 0
+        ctx.trace.assert_called()
+
+        # sp, skt (surface) and t on two levels, for each of the two dates.
+        assert len(result) == len(self.DATES) * 4
+        got = {
+            (f.get("parameter.variable"), f.get("vertical.level"), f.get("time.valid_datetime")) for f in result
+        }
+        expected = {
+            (var, level, date)
+            for date in self.DATES
+            for var, level in [("sp", None), ("skt", None), ("t", 100), ("t", 200)]
+        }
+        assert got == expected
+
+    def test_param_selection(self, dataset):
+        _, result = self._run(dataset, param=["sp"])
+
+        assert len(result) == len(self.DATES)
+        assert {f.get("parameter.variable") for f in result} == {"sp"}
+        assert [f.get("time.valid_datetime") for f in result] == self.DATES
+
+    def test_geography_values_and_units(self, dataset):
+        _, result = self._run(dataset)
+
+        lat_grid, lon_grid = np.meshgrid(self.LATS, self.LONS, indexing="ij")
+        units = {"sp": "Pa", "skt": "K", "t": "K"}
+
+        for field in result:
+            variable = field.get("parameter.variable")
+            date = field.get("time.valid_datetime")
+            level = field.get("vertical.level")
+
+            lat, lon = field.geography.latlons(flatten=True)
+            np.testing.assert_allclose(lat, lat_grid.ravel())
+            np.testing.assert_allclose(lon, lon_grid.ravel())
+
+            sel = {"time": np.datetime64(date, "ns")}
+            if variable == "t":
+                sel["level"] = level
+            expected = dataset[variable].sel(**sel).values
+            np.testing.assert_allclose(field.to_numpy(), expected)
+
+            assert field.get("labels.units") == units[variable]
+        # pint normalises the parsed units
+        by_var = {f.get("parameter.variable"): str(f.get("parameter.units")) for f in result}
+        assert by_var == {"sp": "pascal", "skt": "kelvin", "t": "kelvin"}

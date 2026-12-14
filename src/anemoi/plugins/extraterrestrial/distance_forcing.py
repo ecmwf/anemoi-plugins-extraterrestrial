@@ -707,18 +707,17 @@ class DistanceForcingsSource(Source):
 
         # Use earthkit forcings source to get a template field that
         # carries the grid geometry from the template source/dataset.
-        # cos_local_time is time-varying, which is what we want.
+        # Only the geography of this field is used; its data are replaced.
         template_fields = from_source(
             "forcings",
             source_or_dataset=self.template,
             date=[dates[0]],
             param=["cos_local_time"],
-        )
+        ).to_fieldlist()
         template_field = template_fields[0]
 
         # Extract lat/lon from the template grid.
-        flat_lats = template_field.grid_points()[0]
-        flat_lons = template_field.grid_points()[1]
+        flat_lats, flat_lons = template_field.geography.latlons(flatten=True)
         n_points = len(flat_lats)
 
         result = []
@@ -755,8 +754,7 @@ class DistanceForcingsSource(Source):
                         values,
                         template=template_field,
                         param=param,
-                        variable=param,
-                        valid_datetime=date.isoformat(),
+                        valid_datetime=date,
                         units="km",
                     )
                 )
