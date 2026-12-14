@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   deploy:
-    uses: ecmwf/reusable-workflows/.github/workflows/cd-pypi.yml@b485d663ccd989a468530802ef6792516e051cb9  # v2
+    uses: ecmwf/reusable-workflows/.github/workflows/cd-pypi.yml@7d537fed43edc9a39f1dcafde3ba9e3fab4a12ed  # v2
     # ecmwf/reusable-workflows v2 cd-pypi.yml authenticates to PyPI
     # with `TWINE_USERNAME=__token__` + `TWINE_PASSWORD=secrets.PYPI_API_TOKEN`,
     # so we must pass the org-inherited secret through.  Removing this
