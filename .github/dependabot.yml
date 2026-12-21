@@ -2,9 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Dependabot configuration.
-# - Weekly checks for GitHub Actions (keeps SHA-pinned actions current
+# - Monthly checks for GitHub Actions (keeps SHA-pinned actions current
 #   while preserving reproducibility).
-# - Weekly checks for Python dependencies declared in pyproject.toml.
+# - Monthly checks for Python dependencies declared in pyproject.toml.
+# - Every update for an ecosystem (major, minor and patch) is grouped
+#   into a single PR, so expect at most one PR per ecosystem per month.
+#   Check the PR body for major bumps before merging.
+# - A cooldown skips releases younger than 7 days, so fast-moving
+#   actions (e.g. CodeQL) do not trigger a new PR for every patch.
 version: 2
 updates:
   # Keep GitHub Actions (and SHA-pinned reusable workflows) up to date.
@@ -12,14 +17,15 @@ updates:
   # `ecmwf/…@<sha>  # v2` stays informative.
   #
   # A single `directory: "/"` entry covers all workflows under
-  # `.github/workflows/**` — declaring `/.github/workflows` as a
+  # `.github/workflows/**`; declaring `/.github/workflows` as a
   # second directory just duplicates every PR.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 10
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
     labels:
       - "dependencies"
       - "CI/CD"
@@ -27,31 +33,26 @@ updates:
       prefix: "ci"
       include: "scope"
     groups:
-      # Group all non-major bumps into a single PR to reduce noise.
-      # Major bumps still open individual PRs so they can be reviewed.
-      actions-minor-and-patch:
-        update-types:
-          - "minor"
-          - "patch"
-      # Group SHA-only "digest" bumps (moving tags like v2, v4) so
-      # every retag doesn't spawn one PR per action.
-      actions-digest:
-        update-types:
-          - "digest"
+      # Catch-all group: every action and reusable workflow, every
+      # update type, in one PR.
+      github-actions:
+        patterns:
+          - "*"
 
   # Python runtime + dev dependencies declared in pyproject.toml.
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 10
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
     labels:
       - "dependencies"
     commit-message:
       prefix: "build"
       include: "scope"
     groups:
-      python-minor-and-patch:
-        update-types:
-          - "minor"
-          - "patch"
+      python:
+        patterns:
+          - "*"
