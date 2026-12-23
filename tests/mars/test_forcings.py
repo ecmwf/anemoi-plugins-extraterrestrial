@@ -704,3 +704,56 @@ class TestMarsForcingMakerConsistency:
         # Just verify they're computed without error and have correct shape
         assert insol.shape == (3,)
         assert np.all(np.isfinite(insol))
+
+
+class TestMarsForcingsSourceExecute:
+    """Offline test of ``MarsForcingsSource.execute_valid_dates`` (earthkit-data 1.x)."""
+
+    PARAMS = ["cos_latitude", "cos_local_time", "insolation"]
+    DATES = [dt.datetime(2000, 1, 1, 0), dt.datetime(2000, 1, 1, 2)]
+
+    def _run(self):
+        from unittest.mock import MagicMock
+
+        from anemoi.plugins.extraterrestrial.mars.forcings import MarsForcingsSource
+
+        ctx = MagicMock()
+        src = MarsForcingsSource(ctx, dataset="ARCO-MACDA", param=self.PARAMS)
+        return src, ctx, src.execute_valid_dates(self.DATES)
+
+    def test_fields(self):
+        src, ctx, result = self._run()
+        n_points = src._nlat * src._nlon
+
+        assert len(result) == len(self.DATES) * len(self.PARAMS)
+        ctx.trace.assert_called_once()
+
+        expected = [(d, p) for d in self.DATES for p in self.PARAMS]
+        got = [(f.get("time.valid_datetime"), f.get("parameter.variable")) for f in result]
+        assert got == expected
+
+        for field in result:
+            assert field.values.size == n_points
+            assert np.all(np.isfinite(field.values))
+            assert str(field.get("parameter.units")) == "dimensionless"
+
+    def test_geography_and_values(self):
+        src, _, result = self._run()
+        lat, lon = result[0].geography.latlons(flatten=True)
+        assert lat.size == lon.size == src._nlat * src._nlon
+        assert lat.max() < 90.0 and lat.min() > -90.0
+
+        maker = MarsForcingMaker(lat, lon, steps_per_sol=src._steps_per_sol, frequency_h=src._frequency_h)
+        for field in result:
+            date = field.get("time.valid_datetime")
+            variable = field.get("parameter.variable")
+            np.testing.assert_allclose(field.values, getattr(maker, variable)(date))
+
+    def test_constant_and_varying_templates_equivalent(self):
+        """Under earthkit-data 1.x the two templates differ only in the variable name."""
+        _, _, result = self._run()
+        by_param = {f.get("parameter.variable"): f for f in result if f.get("time.valid_datetime") == self.DATES[0]}
+        keys = ["parameter.units", "time.valid_datetime", "time.base_datetime", "time.step", "ensemble.member"]
+        constant = by_param["cos_latitude"].get(keys)
+        varying = by_param["cos_local_time"].get(keys)
+        assert constant == varying
